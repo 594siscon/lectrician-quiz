@@ -58,10 +58,23 @@
     try { sessionStorage.removeItem(PENDING_REDIRECT_KEY); } catch (e) {}
   }
 
-  function hasLocalAdditions(remoteSubj, localHist, localMis, localBmk) {
+  function mergeExamHistories(remoteList, localList) {
+    const map = new Map();
+    [...(Array.isArray(remoteList) ? remoteList : []), ...(Array.isArray(localList) ? localList : [])].forEach(item => {
+      if (item && item.id && Array.isArray(item.questionIds) && !map.has(item.id)) {
+        map.set(item.id, item);
+      }
+    });
+    return Array.from(map.values())
+      .sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0))
+      .slice(0, 50);
+  }
+
+  function hasLocalAdditions(remoteSubj, localHist, localMis, localBmk, localExamHistory) {
     const remoteHist = remoteSubj.history || {};
     const remoteMis = remoteSubj.mistakes || {};
     const remoteBmkSet = new Set(remoteSubj.bookmarks || []);
+    const remoteExamIds = new Set((Array.isArray(remoteSubj.examHistory) ? remoteSubj.examHistory : []).map(r => r && r.id).filter(Boolean));
 
     for (const qid of Object.keys(localHist)) {
       if (remoteHist[qid] !== localHist[qid]) return true;
@@ -71,6 +84,9 @@
     }
     for (const qid of localBmk) {
       if (!remoteBmkSet.has(qid)) return true;
+    }
+    for (const rec of (Array.isArray(localExamHistory) ? localExamHistory : [])) {
+      if (rec && rec.id && !remoteExamIds.has(rec.id)) return true;
     }
     return false;
   }
@@ -222,6 +238,7 @@
         let history = {};
         let mistakes = {};
         let bookmarks = [];
+        let examHistory = [];
         let lastQid = '';
 
         try {
@@ -234,12 +251,18 @@
           const rawBmk = localStorage.getItem(pfx + 'bookmarks') || (subj === 'mid_maintenance_electrician' ? localStorage.getItem('elec_bookmarks') : null);
           if (rawBmk) bookmarks = JSON.parse(rawBmk);
 
+          const rawExamHist = localStorage.getItem(pfx + 'exam_history');
+          if (rawExamHist) {
+            const parsedExamHist = JSON.parse(rawExamHist);
+            if (Array.isArray(parsedExamHist)) examHistory = parsedExamHist;
+          }
+
           lastQid = localStorage.getItem(`${pfx}last_qid`) || '';
         } catch (e) {
           console.error("Error collecting local data for:", subj, e);
         }
 
-        data.subjects[subj] = { history, mistakes, bookmarks, lastQid };
+        data.subjects[subj] = { history, mistakes, bookmarks, examHistory, lastQid };
       });
 
       return data;
@@ -316,13 +339,16 @@
             let localHist = {};
             let localMis = {};
             let localBmk = [];
+            let localExamHistory = [];
             try {
               localHist = JSON.parse(localStorage.getItem(pfx + 'history') || '{}');
               localMis = JSON.parse(localStorage.getItem(pfx + 'mistakes') || '{}');
               localBmk = JSON.parse(localStorage.getItem(pfx + 'bookmarks') || '[]');
+              const parsedEH = JSON.parse(localStorage.getItem(pfx + 'exam_history') || '[]');
+              if (Array.isArray(parsedEH)) localExamHistory = parsedEH;
             } catch (e) {}
 
-            if (hasLocalAdditions(remoteSubj, localHist, localMis, localBmk)) {
+            if (hasLocalAdditions(remoteSubj, localHist, localMis, localBmk, localExamHistory)) {
               shouldPushMerged = true;
             }
 
@@ -335,11 +361,14 @@
             });
             // 4. 智慧合併 Bookmarks (集合聯集)
             const mergedBmkSet = new Set([...(remoteSubj.bookmarks || []), ...localBmk]);
+            // 5. 智慧合併 ExamHistory (依 id 去重聯集並依時間排序)
+            const mergedExamHistory = mergeExamHistories(remoteSubj.examHistory, localExamHistory);
 
-            // 5. 寫回 LocalStorage
+            // 6. 寫回 LocalStorage
             localStorage.setItem(pfx + 'history', JSON.stringify(mergedHist));
             localStorage.setItem(pfx + 'mistakes', JSON.stringify(mergedMis));
             localStorage.setItem(pfx + 'bookmarks', JSON.stringify(Array.from(mergedBmkSet)));
+            localStorage.setItem(pfx + 'exam_history', JSON.stringify(mergedExamHistory));
           });
 
           // 重新整理頁面數據顯示

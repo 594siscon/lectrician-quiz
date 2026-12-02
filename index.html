@@ -208,6 +208,9 @@
         </button>
       </div>
 
+      <!-- 模擬考試歷史記錄切換列（僅在存在模擬考試紀錄時顯示） -->
+      <div id="answer-sheet-exam-switcher" class="hidden px-4 py-2.5 bg-indigo-50/70 dark:bg-indigo-950/30 border-b border-indigo-100 dark:border-indigo-900/60 flex items-center justify-between gap-2 flex-wrap"></div>
+
       <!-- 進度統計面板 -->
       <div id="progress-summary-box" class="p-4 bg-slate-50/80 dark:bg-slate-900/40 border-b border-slate-100 dark:border-slate-700/80">
         <!-- 由 app.js 動態渲染統計數字與進度條 -->
@@ -299,6 +302,9 @@
           開始考試
         </button>
       </div>
+
+      <!-- 歷次模擬考試記錄（可透過答題卡查看對錯） -->
+      <div id="exam-history-section" class="hidden mt-5 pt-4 border-t border-slate-200 dark:border-slate-700/80"></div>
     </div>
   </div>
 
@@ -443,14 +449,14 @@
   <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
   <script src="firebase-config.js?v=20261111_7"></script>
-  <script src="sync.js?v=20261112_2"></script>
+  <script src="sync.js?v=20261202_1"></script>
 
   <!-- 引入三大題庫資料 (支援免伺服器離線執行) -->
   <script src="data/mid_maintenance_electrician.js?v=20261124_1"></script>
   <script src="data/junior_maintenance_electrician.js?v=20261117_1"></script>
   <script src="data/junior_equipment_installer.js?v=20261117_1"></script>
   <!-- 引入核心業務腳本 -->
-  <script src="app.js?v=20261124_1"></script>
+  <script src="app.js?v=20261202_1"></script>
 </body>
 </html>
 
