@@ -73,7 +73,6 @@
     // UI 控制
     showAnswerSheet: false,
     sheetFilter: 'all', // 'all' | 'done' | 'undone' | 'wrong'
-    sheetTarget: 'current', // 'current' | examHistoryRecord.id
     showImageModal: false,
     modalImageUrl: '',
     showSettingsModal: false,
@@ -256,7 +255,6 @@
     state.exam.result = record.result ? Object.assign({}, record.result) : null;
     state.exam.viewingHistoryId = record.id;
     state.exam.viewingScoreCard = Boolean(options.showScoreCard);
-    state.sheetTarget = 'current';
     if (typeof options.openAnswerSheet === 'boolean') {
       state.showAnswerSheet = options.openAnswerSheet;
     }
@@ -314,7 +312,6 @@
       state.shuffleOrderIds = null;
       state.showAnswerSheet = false;
       state.sheetFilter = 'all';
-      state.sheetTarget = 'current';
       state.currentIndex = 0;
       syncFilterControlsUI();
       updateActiveQuestions({ preserveShuffle: false });
@@ -324,7 +321,6 @@
 
     state.sheetFilter = ['all', 'done', 'undone', 'wrong'].includes(saved.sheetFilter) ? saved.sheetFilter : 'all';
     state.showAnswerSheet = Boolean(saved.showAnswerSheet);
-    state.sheetTarget = 'current';
 
     // 若上次停留在已交卷的模擬考／歷史模擬考檢討頁面，嘗試還原該場紀錄
     if (saved.currentMode === 'exam' && saved.reviewExamId) {
@@ -338,7 +334,7 @@
       }
     }
 
-    const validModes = ['practice', 'shuffle', 'mistakes', 'bookmarks', 'search'];
+    const validModes = ['practice', 'shuffle', 'exam_history', 'mistakes', 'bookmarks', 'search'];
     state.currentMode = validModes.includes(saved.currentMode) ? saved.currentMode : 'practice';
     state.selectedCategory = (typeof saved.selectedCategory === 'string') ? saved.selectedCategory : 'all';
     state.selectedType = ['all', 'tf', 'mc'].includes(saved.selectedType) ? saved.selectedType : 'all';
@@ -712,7 +708,6 @@
     state.exam.viewingHistoryId = null;
     state.exam.answers = (saved.answers && typeof saved.answers === 'object') ? saved.answers : {};
     state.exam.result = null;
-    state.sheetTarget = 'current';
 
     saveExamState({ active: true, paused: false });
     if (state.exam.remainingSeconds <= 0) {
@@ -740,7 +735,6 @@
     state.exam.answers = {};
     state.exam.result = null;
     state.exam.remainingSeconds = state.exam.durationSeconds;
-    state.sheetTarget = 'current';
     
     startExamTimer();
     saveExamState();
@@ -803,7 +797,6 @@
 
     state.exam.viewingHistoryId = examRecord.id;
     state.exam.viewingScoreCard = true;
-    state.sheetTarget = 'current';
 
     saveUserData();
     render();
@@ -956,8 +949,11 @@
           <button type="button" onclick="window.openExamAnswerSheet()" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition">
             📋 答題卡
           </button>
+          <button type="button" onclick="window.switchToMode('exam_history')" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition">
+            📜 模考記錄
+          </button>
           <button type="button" onclick="window.switchToMode('practice')" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition">
-            ✕ 結束檢討
+            ✕ 返回練習
           </button>
         </div>
       `;
@@ -1007,6 +1003,14 @@
       }
     });
     
+    // 模考記錄筆數徽章
+    const examHistCount = (state.examHistory || []).length;
+    const examHistBadge = document.getElementById('exam-history-count-badge');
+    if (examHistBadge) {
+      examHistBadge.innerText = examHistCount;
+      examHistBadge.style.display = examHistCount > 0 ? 'inline-block' : 'none';
+    }
+
     // 錯題數徽章
     const mistakeCount = Object.keys(state.mistakes).length;
     const misBadge = document.getElementById('mistake-count-badge');
@@ -1034,10 +1038,10 @@
       }
     }
     
-    // 篩選列控制：考試模式時隱藏章節篩選
+    // 篩選列控制：考試模式與模考記錄頁隱藏章節篩選
     const filterSection = document.getElementById('filter-section');
     if (filterSection) {
-      filterSection.style.display = state.currentMode === 'exam' ? 'none' : 'block';
+      filterSection.style.display = (state.currentMode === 'exam' || state.currentMode === 'exam_history') ? 'none' : 'block';
     }
   }
 
@@ -1056,6 +1060,12 @@
   function renderMainCard() {
     const container = document.getElementById('question-area');
     if (!container) return;
+
+    // 專屬「模考記錄」頁面
+    if (state.currentMode === 'exam_history') {
+      renderExamHistoryPage(container);
+      return;
+    }
     
     // 檢查是否有題目
     if (!state.activeQuestions || state.activeQuestions.length === 0) {
@@ -1292,6 +1302,9 @@
           <button onclick="window.startNewExam()" class="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-xl transition shadow-sm">
             重新模擬考
           </button>
+          <button onclick="window.switchToMode('exam_history')" class="px-5 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 text-sm font-medium rounded-xl transition">
+            📜 返回模考記錄
+          </button>
           <button onclick="window.reviewExamMistakes()" class="px-5 py-2 bg-amber-600 hover:bg-amber-700 text-white text-sm font-medium rounded-xl transition shadow-sm">
             查看總錯題本
           </button>
@@ -1303,7 +1316,135 @@
     `;
   }
 
+  // 渲染「模考記錄」專屬頁面
+  function renderExamHistoryPage(container) {
+    const list = state.examHistory || [];
+    if (list.length === 0) {
+      container.innerHTML = `
+        <div class="flex flex-col items-center justify-center p-10 sm:p-12 text-center bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 animate-fade-in">
+          <div class="w-16 h-16 bg-indigo-50 dark:bg-indigo-950/60 rounded-full flex items-center justify-center text-3xl mb-4">
+            📜
+          </div>
+          <h3 class="text-xl font-bold text-slate-800 dark:text-slate-100 mb-2">目前尚未有模擬考試記錄</h3>
+          <p class="text-slate-500 dark:text-slate-400 text-sm max-w-md mb-6">
+            完成模擬考試並交卷後，系統會自動保存每次的成績與每題作答明細，方便日後透過答題卡查看對錯與檢討錯題。
+          </p>
+          <button type="button" onclick="window.openExamSetupModal()" class="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl transition shadow-sm flex items-center gap-2">
+            <span>📝</span> 立即開始模擬考試
+          </button>
+        </div>
+      `;
+      return;
+    }
+
+    const totalExams = list.length;
+    const passedCount = list.filter(r => r.result && r.result.isPassed).length;
+    const scores = list.map(r => Number(r.result?.score) || 0);
+    const bestScore = Math.max(...scores);
+    const avgScore = Math.round(scores.reduce((acc, s) => acc + s, 0) / totalExams);
+
+    const rowsHtml = list.map((rec, idx) => {
+      const r = rec.result || {};
+      const mins = Math.floor((r.usedTimeSeconds || 0) / 60);
+      const secs = (r.usedTimeSeconds || 0) % 60;
+      const badgeCls = r.isPassed
+        ? 'bg-green-100 text-green-700 dark:bg-green-900/50 dark:text-green-300 border-green-200 dark:border-green-800'
+        : 'bg-red-100 text-red-700 dark:bg-red-900/50 dark:text-red-300 border-red-200 dark:border-red-800';
+      const isCurrentlyViewing = (state.currentMode === 'exam' && state.exam.viewingHistoryId === rec.id);
+
+      return `
+        <div class="p-4 rounded-2xl bg-white dark:bg-slate-800 border ${isCurrentlyViewing ? 'border-indigo-400 ring-2 ring-indigo-500/20' : 'border-slate-200 dark:border-slate-700'} shadow-xs hover:shadow-sm transition flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+          <div class="flex items-center gap-3.5 min-w-0">
+            <div class="w-14 h-14 rounded-2xl border flex flex-col items-center justify-center shrink-0 font-mono ${badgeCls}">
+              <span class="text-xl font-extrabold leading-none">${r.score ?? 0}</span>
+              <span class="text-[10px] font-semibold mt-1">${r.isPassed ? '及格' : '未及格'}</span>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-sm font-bold text-slate-800 dark:text-slate-100">第 ${totalExams - idx} 次模擬考</span>
+                <span class="text-xs font-mono text-slate-500 dark:text-slate-400">${escapeHtml(formatExamDateTime(rec.createdAt))}</span>
+              </div>
+              <div class="flex items-center gap-2.5 flex-wrap mt-1 text-xs font-mono">
+                <span class="text-slate-600 dark:text-slate-300">共 ${r.total ?? rec.questionIds.length} 題</span>
+                <span class="text-green-600 dark:text-green-400 font-semibold">✓ 對 ${r.correctCount ?? 0}</span>
+                <span class="text-red-600 dark:text-red-400 font-semibold">✗ 錯 ${r.wrongCount ?? 0}</span>
+                <span class="text-slate-400">⬜ 未答 ${r.unansweredCount ?? 0}</span>
+                <span class="text-slate-400">· 用時 ${mins}分${secs}秒</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2 shrink-0 flex-wrap sm:flex-nowrap">
+            <button type="button" onclick="window.openHistoryExamAnswerSheet('${escapeHtml(rec.id)}')" class="flex-1 sm:flex-initial px-3.5 py-2 text-xs font-semibold rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition flex items-center justify-center gap-1.5">
+              <span>📋</span> 答題卡看對錯
+            </button>
+            <button type="button" onclick="window.openHistoryExamScoreCard('${escapeHtml(rec.id)}')" class="px-3 py-2 text-xs font-semibold rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 transition">
+              📊 成績單
+            </button>
+            <button type="button" onclick="window.deleteExamHistory('${escapeHtml(rec.id)}')" title="刪除此筆紀錄" class="p-2 text-xs rounded-xl text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 transition">
+              🗑️
+            </button>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    container.innerHTML = `
+      <div class="space-y-4 animate-fade-in">
+        <!-- 概覽統計卡片 -->
+        <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 p-5">
+          <div class="flex items-center justify-between gap-2 flex-wrap mb-4">
+            <div class="flex items-center gap-2">
+              <span class="text-xl">📜</span>
+              <div>
+                <h2 class="text-lg font-bold text-slate-900 dark:text-white">模擬考試記錄</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400">點擊任一場次的「答題卡看對錯」，即可檢視紅綠對錯分佈並點選錯題解析</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="window.openExamSetupModal()" class="px-3.5 py-1.5 text-xs font-semibold rounded-xl bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition">
+                📝 開始新考試
+              </button>
+              <button type="button" onclick="window.clearAllExamHistory()" class="px-3 py-1.5 text-xs font-medium rounded-xl border border-red-200 dark:border-red-800/80 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition">
+                清空記錄
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
+            <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-700/70">
+              <div class="text-xs text-slate-500 dark:text-slate-400">累計模考</div>
+              <div class="text-lg font-bold font-mono text-slate-800 dark:text-slate-100">${totalExams} 次</div>
+            </div>
+            <div class="p-3 rounded-xl bg-green-50 dark:bg-green-950/30 border border-green-100 dark:border-green-900/60">
+              <div class="text-xs text-green-700 dark:text-green-300">及格次數</div>
+              <div class="text-lg font-bold font-mono text-green-600 dark:text-green-400">${passedCount} 次</div>
+            </div>
+            <div class="p-3 rounded-xl bg-blue-50 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900/60">
+              <div class="text-xs text-blue-700 dark:text-blue-300">最高分數</div>
+              <div class="text-lg font-bold font-mono text-blue-600 dark:text-blue-400">${bestScore} 分</div>
+            </div>
+            <div class="p-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-100 dark:border-indigo-900/60">
+              <div class="text-xs text-indigo-700 dark:text-indigo-300">平均分數</div>
+              <div class="text-lg font-bold font-mono text-indigo-600 dark:text-indigo-400">${avgScore} 分</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 紀錄列表 -->
+        <div class="space-y-3">
+          ${rowsHtml}
+        </div>
+      </div>
+    `;
+  }
+
   function renderFooter() {
+    const footerEl = document.querySelector('footer');
+    if (footerEl) {
+      footerEl.classList.toggle('hidden', state.currentMode === 'exam_history');
+    }
+
     const prevBtn = document.getElementById('prev-btn');
     const nextBtn = document.getElementById('next-btn');
     const submitBtn = document.getElementById('submit-exam-btn');
@@ -1359,84 +1500,26 @@
     }
     modal.classList.remove('hidden');
     
-    const switcher = document.getElementById('answer-sheet-exam-switcher');
     const summaryBox = document.getElementById('progress-summary-box');
     const gridContainer = document.getElementById('answer-sheet-grid');
     if (!gridContainer) return;
 
-    // 決定目前答題卡要呈現的資料來源（目前頁面進度 vs 指定歷史模擬考記錄）
-    let targetRecord = null;
-    if (state.sheetTarget && state.sheetTarget !== 'current') {
-      targetRecord = getExamRecordById(state.sheetTarget);
-      if (!targetRecord) state.sheetTarget = 'current';
-    }
+    const isExamMode = state.currentMode === 'exam';
+    const isExamSubmitted = isExamMode && state.exam.submitted;
+    const isExamInProgress = isExamMode && !state.exam.submitted;
 
-    const isViewingHistorySheet = Boolean(targetRecord);
-    const isCurrentSubmittedExam = (!isViewingHistorySheet && state.currentMode === 'exam' && state.exam.submitted);
-    const isExamInProgressSheet = (!isViewingHistorySheet && state.currentMode === 'exam' && !state.exam.submitted);
-    const activeReviewRecordId = isViewingHistorySheet
-      ? targetRecord.id
-      : (isCurrentSubmittedExam ? state.exam.viewingHistoryId : null);
-
-    // 渲染上方「模擬考試歷史記錄切換列」
-    if (switcher) {
-      if (state.examHistory && state.examHistory.length > 0) {
-        switcher.classList.remove('hidden');
-        const currentBtnActive = !isViewingHistorySheet && !isCurrentSubmittedExam;
-        const optionsHtml = state.examHistory.map((rec, i) => {
-          const r = rec.result || {};
-          const selected = (activeReviewRecordId === rec.id) ? 'selected' : '';
-          const statusTag = r.isPassed ? '及格' : '未及格';
-          return `<option value="${escapeHtml(rec.id)}" ${selected}>#${state.examHistory.length - i} · ${escapeHtml(formatExamDateTime(rec.createdAt))} · ${r.score ?? 0}分 (${statusTag} · 對${r.correctCount ?? 0}/錯${r.wrongCount ?? 0})</option>`;
-        }).join('');
-
-        switcher.innerHTML = `
-          <div class="flex items-center gap-2 flex-wrap w-full justify-between">
-            <div class="flex items-center gap-2 flex-wrap flex-1 min-w-0">
-              <button type="button" onclick="window.setAnswerSheetTarget('current')" class="px-2.5 py-1 text-xs font-semibold rounded-lg transition shrink-0 ${currentBtnActive ? 'bg-blue-600 text-white shadow-xs' : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'}">
-                目前畫面進度
-              </button>
-              <div class="flex items-center gap-1.5 flex-1 min-w-[200px]">
-                <span class="text-xs font-semibold text-indigo-700 dark:text-indigo-300 shrink-0">📜 模擬考記錄：</span>
-                <select onchange="window.setAnswerSheetTarget(this.value)" class="flex-1 max-w-full text-xs bg-white dark:bg-slate-800 border border-indigo-200 dark:border-indigo-700 rounded-lg px-2 py-1 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                  <option value="current" ${!activeReviewRecordId ? 'selected' : ''}>-- 選擇歷史模擬考場次查看對錯 --</option>
-                  ${optionsHtml}
-                </select>
-              </div>
-            </div>
-            ${activeReviewRecordId ? `
-              <button type="button" onclick="window.openHistoryExamScoreCard('${escapeHtml(activeReviewRecordId)}')" class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition shrink-0">
-                📊 查看成績單
-              </button>
-            ` : ''}
-          </div>
-        `;
-      } else {
-        switcher.classList.add('hidden');
-        switcher.innerHTML = '';
-      }
-    }
-
-    const sheetQuestions = isViewingHistorySheet ? getExamQuestionsFromRecord(targetRecord) : state.activeQuestions;
-    const sheetExamAnswers = isViewingHistorySheet ? (targetRecord.answers || {}) : (state.exam.answers || {});
-    const isExamModeSheet = isViewingHistorySheet || state.currentMode === 'exam';
-    const isExamSubmittedSheet = isViewingHistorySheet || (state.currentMode === 'exam' && state.exam.submitted);
-    const activeFocusIdx = isViewingHistorySheet
-      ? ((state.currentMode === 'exam' && state.exam.viewingHistoryId === targetRecord.id) ? state.currentIndex : -1)
-      : state.currentIndex;
-    
     // 計算每題作答狀態
-    const items = sheetQuestions.map((q, idx) => {
+    const items = state.activeQuestions.map((q, idx) => {
       let isDone = false;
       let isCorrect = false;
       let isWrong = false;
       let userAns = null;
       
-      if (isExamModeSheet) {
-        userAns = sheetExamAnswers[idx] || null;
+      if (isExamMode) {
+        userAns = (state.exam.answers && state.exam.answers[idx]) || null;
         if (userAns) {
           isDone = true;
-          if (isExamSubmittedSheet) {
+          if (isExamSubmitted) {
             isCorrect = (userAns === q.answer);
             isWrong = !isCorrect;
           }
@@ -1455,20 +1538,19 @@
     });
 
     const total = items.length;
-    state.sheetCurrentTotal = total;
     const doneCount = items.filter(i => i.isDone).length;
     const correctCount = items.filter(i => i.isCorrect).length;
     const wrongCount = items.filter(i => i.isWrong).length;
     const undoneCount = total - doneCount;
     const completionRate = total > 0 ? Math.round((doneCount / total) * 100) : 0;
-    const accuracyRate = isExamSubmittedSheet
+    const accuracyRate = isExamSubmitted
       ? (total > 0 ? Math.round((correctCount / total) * 100) : 0)
       : (doneCount > 0 ? Math.round((correctCount / doneCount) * 100) : 0);
     
     // 1. 渲染進度統計面版
     if (summaryBox) {
       const safeTotal = Math.max(1, total);
-      const barHtml = isExamInProgressSheet
+      const barHtml = isExamInProgress
         ? `<div style="width: ${(doneCount / safeTotal) * 100}%" class="bg-blue-500 h-full transition-all duration-300" title="已作答：${doneCount} 題"></div>`
         : `<div style="width: ${(correctCount / safeTotal) * 100}%" class="bg-green-500 h-full transition-all duration-300" title="答對：${correctCount} 題"></div>
            <div style="width: ${(wrongCount / safeTotal) * 100}%" class="bg-red-500 h-full transition-all duration-300" title="答錯：${wrongCount} 題"></div>`;
@@ -1483,8 +1565,8 @@
             <div class="text-lg font-bold font-mono text-blue-600 dark:text-blue-400">${doneCount} 題 <span class="text-xs font-normal">(${completionRate}%)</span></div>
           </div>
           <div class="p-2.5 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700">
-            <div class="text-xs text-slate-500 dark:text-slate-400">${isExamSubmittedSheet ? '答對 (得分)' : '答對題數'}</div>
-            <div class="text-lg font-bold font-mono text-green-600 dark:text-green-400">${correctCount} 題 <span class="text-xs font-normal">(${accuracyRate}${isExamSubmittedSheet ? '分' : '%'})</span></div>
+            <div class="text-xs text-slate-500 dark:text-slate-400">${isExamSubmitted ? '答對 (得分)' : '答對題數'}</div>
+            <div class="text-lg font-bold font-mono text-green-600 dark:text-green-400">${correctCount} 題 <span class="text-xs font-normal">(${accuracyRate}${isExamSubmitted ? '分' : '%'})</span></div>
           </div>
           <div class="p-2.5 bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700">
             <div class="text-xs text-slate-500 dark:text-slate-400">答錯題數</div>
@@ -1495,7 +1577,7 @@
         <!-- 進度長條圖 -->
         <div class="space-y-1">
           <div class="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-            <span>${isExamSubmittedSheet ? '本場考試對錯分佈（點擊題號可查看詳細題目與解答）' : '完成進度條'}</span>
+            <span>${isExamSubmitted ? '本場考試對錯分佈（點擊題號可查看詳細題目與解答）' : '完成進度條'}</span>
             <span>已做 ${doneCount} / 未做 ${undoneCount} 題</span>
           </div>
           <div class="w-full h-3 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden flex">
@@ -1547,11 +1629,11 @@
     let buttonsHtml = '';
     displayItems.forEach(item => {
       const idx = item.idx;
-      const isCurrent = (idx === activeFocusIdx);
+      const isCurrent = (idx === state.currentIndex);
       let bg = "bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-600";
       
-      if (isExamModeSheet) {
-        if (isExamSubmittedSheet) {
+      if (isExamMode) {
+        if (isExamSubmitted) {
           if (item.isCorrect) bg = "bg-green-500 text-white font-bold";
           else if (item.isWrong) bg = "bg-red-500 text-white font-bold";
           else bg = "bg-slate-200 text-slate-600 dark:bg-slate-600 dark:text-slate-200 border border-slate-300 dark:border-slate-500";
@@ -1563,11 +1645,11 @@
         else if (item.isWrong) bg = "bg-red-500 text-white font-bold";
       }
 
-      const statusTooltip = isExamSubmittedSheet
+      const statusTooltip = isExamSubmitted
         ? (item.isDone
             ? (item.isCorrect ? `已答對：${item.userAns}` : `你的選擇：${item.userAns} / 正確：${item.q.answer}`)
             : `未作答 / 正確：${item.q.answer}`)
-        : (item.isDone ? (isExamInProgressSheet ? `已選：${item.userAns}` : (item.isCorrect ? '已答對' : '已答錯')) : '未作答');
+        : (item.isDone ? (isExamInProgress ? `已選：${item.userAns}` : (item.isCorrect ? '已答對' : '已答錯')) : '未作答');
       
       const currentRing = isCurrent ? "ring-2 ring-offset-2 ring-blue-600 dark:ring-offset-slate-800 scale-105 font-extrabold shadow-md" : "";
       buttonsHtml += `
@@ -1702,14 +1784,12 @@
 
     // 答題卡按鈕
     document.getElementById('open-answer-sheet-btn')?.addEventListener('click', () => {
-      state.sheetTarget = 'current';
       state.showAnswerSheet = true;
       saveViewState();
       renderAnswerSheetModal();
     });
     document.getElementById('close-answer-sheet-btn')?.addEventListener('click', () => {
       state.showAnswerSheet = false;
-      state.sheetTarget = 'current';
       saveViewState();
       renderAnswerSheetModal();
     });
@@ -1780,7 +1860,6 @@
     
     state.currentMode = newMode;
     state.currentIndex = 0;
-    state.sheetTarget = 'current';
     updateActiveQuestions({ preserveShuffle: false });
     restoreLastPracticeIndex();
     saveViewState();
@@ -1836,66 +1915,6 @@
     }
   }
 
-  function renderExamHistorySection() {
-    const container = document.getElementById('exam-history-section');
-    if (!container) return;
-
-    const list = state.examHistory || [];
-    if (list.length === 0) {
-      container.classList.add('hidden');
-      container.innerHTML = '';
-      return;
-    }
-
-    container.classList.remove('hidden');
-    const itemsHtml = list.map((rec, idx) => {
-      const r = rec.result || {};
-      const mins = Math.floor((r.usedTimeSeconds || 0) / 60);
-      const secs = (r.usedTimeSeconds || 0) % 60;
-      const badgeCls = r.isPassed
-        ? 'bg-green-100 text-green-700 dark:bg-green-900/50 dark:text-green-300 border-green-200 dark:border-green-800'
-        : 'bg-red-100 text-red-700 dark:bg-red-900/50 dark:text-red-300 border-red-200 dark:border-red-800';
-      return `
-        <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700/80 flex items-center justify-between gap-2.5">
-          <div class="flex items-center gap-2.5 min-w-0">
-            <div class="w-11 h-11 rounded-xl border flex flex-col items-center justify-center shrink-0 font-mono ${badgeCls}">
-              <span class="text-sm font-extrabold leading-none">${r.score ?? 0}</span>
-              <span class="text-[9px] font-semibold mt-0.5">${r.isPassed ? '及格' : '未及格'}</span>
-            </div>
-            <div class="min-w-0">
-              <div class="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
-                #${list.length - idx} · ${escapeHtml(formatExamDateTime(rec.createdAt))}
-              </div>
-              <div class="text-[11px] text-slate-500 dark:text-slate-400 font-mono mt-0.5">
-                對${r.correctCount ?? 0} 錯${r.wrongCount ?? 0} 未${r.unansweredCount ?? 0} · ${mins}分${secs}秒
-              </div>
-            </div>
-          </div>
-          <div class="flex items-center gap-1.5 shrink-0">
-            <button type="button" onclick="window.openHistoryExamAnswerSheet('${escapeHtml(rec.id)}')" class="px-2.5 py-1.5 text-[11px] font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition">
-              📋 答題卡看對錯
-            </button>
-            <button type="button" onclick="window.deleteExamHistory('${escapeHtml(rec.id)}')" title="刪除此筆紀錄" class="p-1.5 text-xs rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 transition">
-              🗑️
-            </button>
-          </div>
-        </div>
-      `;
-    }).join('');
-
-    container.innerHTML = `
-      <div class="flex items-center justify-between mb-2.5">
-        <span class="text-xs font-bold text-slate-700 dark:text-slate-200">📜 模擬考試記錄（${list.length} 筆）</span>
-        <button type="button" onclick="window.clearAllExamHistory()" class="text-[11px] text-red-500 hover:text-red-600 hover:underline">
-          清空記錄
-        </button>
-      </div>
-      <div class="space-y-2 max-h-56 overflow-y-auto pr-0.5">
-        ${itemsHtml}
-      </div>
-    `;
-  }
-
   function openExamSetupModal() {
     const totalEl = document.getElementById('exam-modal-total-count');
     if (totalEl) totalEl.innerText = state.allQuestions.length;
@@ -1904,7 +1923,6 @@
     if (tfSelect) tfSelect.value = '20';
     if (mcSelect) mcSelect.value = '40';
     updateExamResumeCard();
-    renderExamHistorySection();
     const modal = document.getElementById('exam-modal');
     if (modal) modal.classList.remove('hidden');
   }
@@ -1942,15 +1960,6 @@
     render();
   };
   window.jumpToQuestion = function(idx) {
-    if (state.sheetTarget && state.sheetTarget !== 'current') {
-      const targetId = state.sheetTarget;
-      state.showAnswerSheet = false;
-      state.sheetTarget = 'current';
-      if (openHistoryExamReview(targetId, { questionIndex: idx, showScoreCard: false, openAnswerSheet: false })) {
-        render();
-        return;
-      }
-    }
     state.currentIndex = idx;
     state.showAnswerSheet = false;
     if (state.currentMode === 'exam' && state.exam.submitted) {
@@ -1974,14 +1983,10 @@
     saveViewState();
     renderAnswerSheetModal();
   };
-  window.setAnswerSheetTarget = function(target) {
-    state.sheetTarget = target || 'current';
-    renderAnswerSheetModal();
-  };
   window.jumpBySheetInput = function() {
     const input = document.getElementById('sheet-jump-input');
     if (!input) return;
-    const maxTotal = state.sheetCurrentTotal || state.activeQuestions.length;
+    const maxTotal = state.activeQuestions.length;
     const num = parseInt(input.value, 10);
     if (!isNaN(num) && num >= 1 && num <= maxTotal) {
       window.jumpToQuestion(num - 1);
@@ -1991,7 +1996,6 @@
     }
   };
   window.openExamAnswerSheet = function() {
-    state.sheetTarget = 'current';
     state.showAnswerSheet = true;
     saveViewState();
     renderAnswerSheetModal();
@@ -2012,13 +2016,11 @@
     }
   };
   window.openHistoryExamAnswerSheet = function(examId) {
-    if (!getExamRecordById(examId)) return;
-    document.getElementById('exam-modal')?.classList.add('hidden');
-    state.sheetTarget = examId;
     state.sheetFilter = 'all';
-    state.showAnswerSheet = true;
-    saveViewState();
-    renderAnswerSheetModal();
+    if (openHistoryExamReview(examId, { showScoreCard: true, openAnswerSheet: true })) {
+      document.getElementById('exam-modal')?.classList.add('hidden');
+      render();
+    }
   };
   window.openHistoryExamScoreCard = function(examId) {
     if (openHistoryExamReview(examId, { showScoreCard: true, openAnswerSheet: false })) {
@@ -2030,39 +2032,34 @@
     if (!confirm("確定要刪除這筆模擬考試記錄嗎？")) return;
     const updated = (state.examHistory || []).filter(r => r.id !== examId);
     saveExamHistory(updated);
-    if (state.sheetTarget === examId) {
-      state.sheetTarget = 'current';
-    }
     if (state.currentMode === 'exam' && state.exam.submitted && state.exam.viewingHistoryId === examId) {
-      state.currentMode = 'practice';
+      state.currentMode = 'exam_history';
       state.exam.submitted = false;
       state.exam.viewingScoreCard = false;
       state.exam.viewingHistoryId = null;
       state.exam.result = null;
       updateActiveQuestions({ preserveShuffle: false });
-      restoreLastPracticeIndex();
     }
     saveUserData();
-    renderExamHistorySection();
+    saveViewState();
     render();
   };
   window.clearAllExamHistory = function() {
     if (!confirm("確定要清空本科目的全部模擬考試記錄嗎？此操作無法復原。")) return;
     saveExamHistory([]);
-    state.sheetTarget = 'current';
     if (state.currentMode === 'exam' && state.exam.submitted) {
-      state.currentMode = 'practice';
+      state.currentMode = 'exam_history';
       state.exam.submitted = false;
       state.exam.viewingScoreCard = false;
       state.exam.viewingHistoryId = null;
       state.exam.result = null;
       updateActiveQuestions({ preserveShuffle: false });
-      restoreLastPracticeIndex();
     }
     saveUserData();
-    renderExamHistorySection();
+    saveViewState();
     render();
   };
+  window.openExamSetupModal = openExamSetupModal;
   window.switchToMode = switchMode;
   window.startNewExam = function() {
     startExam(20, 40);
@@ -2174,7 +2171,6 @@
     state.shuffleOrderIds = null;
     state.showAnswerSheet = false;
     state.sheetFilter = 'all';
-    state.sheetTarget = 'current';
     loadSubjectData(subjId);
   };
 
